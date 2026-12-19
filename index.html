@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ガンプラ在庫管理</title>
+<meta name="theme-color" content="#1f5fbf">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ガンプラ管理">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1b1f27;--sub:#6b7280;--line:#e3e6ec;--red:#d6322f;--blue:#1f5fbf;--yellow:#f2b705;--accent:#1f5fbf;--ok:#1a8a4a;--shadow:0 1px 2px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.06)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181c25;--ink:#eef0f5;--sub:#9aa3b2;--line:#2a303c;--accent:#5b9bff;--ok:#44c27a;--shadow:0 1px 2px rgba(0,0,0,.4)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header id="top">
+<style>
+#top{position:sticky;top:0;z-index:5;background:var(--card);padding:calc(env(safe-area-inset-top) + 10px) 16px 12px;box-shadow:var(--shadow)}
+#top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--blue) 0 34%,var(--yellow) 34% 67%,var(--red) 67%)}
+.tr{display:flex;align-items:center;justify-content:space-between}
+.tr h1{font-size:18px;margin:0;letter-spacing:.02em}
+.ib{border:0;background:transparent;font-size:22px;padding:4px 8px;border-radius:8px;cursor:pointer;color:var(--sub)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.st{background:var(--bg);border-radius:10px;padding:6px 4px;text-align:center}
+.st b{display:block;font-size:18px;line-height:1.2}
+.st span{font-size:11px;color:var(--sub)}
+.val{font-size:12px;color:var(--sub);margin-top:8px;text-align:right}
+#q{width:100%;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer}
+.chip.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+</style>
+<div class="tr"><h1>🤖 ガンプラ在庫管理</h1><button class="ib" data-act="menu" aria-label="メニュー">⋯</button></div>
+<div class="stats">
+  <div class="st"><b id="s-own">0</b><span>所持</span></div>
+  <div class="st"><b id="s-box">0</b><span>積みプラ</span></div>
+  <div class="st"><b id="s-done">0</b><span>完成</span></div>
+  <div class="st"><b id="s-wish">0</b><span>欲しい</span></div>
+</div>
+<div class="val" id="s-val"></div>
+<input id="q" type="search" placeholder="名前・JANコードで検索" autocomplete="off">
+<div class="chips" id="gchips"></div>
+<div class="chips" id="schips"></div>
+</header>
+
+<main id="list">
+<style>
+#list{padding:12px 12px calc(110px + env(safe-area-inset-bottom))}
+.it{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer}
+.gb{flex:none;width:46px;height:46px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;background:#6b7280}
+.g-HG{background:#2b6fd6}.g-RG{background:#d6322f}.g-MG{background:#1f9d6b}.g-PG{background:#b8860b}.g-SD{background:#e07a1f}.g-EG{background:#7b5cd6}.g-FM{background:#0f8aa0}.g-RE\/100{background:#555}
+.im{min-width:0;flex:1}
+.im .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.im .m{font-size:12px;color:var(--sub);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid currentColor;font-weight:600}
+.t-box{color:#b7791f}.t-wip{color:var(--blue)}.t-done{color:var(--ok)}.t-wish{color:var(--red)}
+.empty{text-align:center;color:var(--sub);padding:56px 20px}
+.empty .big{font-size:44px}
+</style>
+</main>
+
+<button id="fab" data-act="scan" aria-label="バーコードをスキャン">
+<style>
+#fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:6;border:0;border-radius:999px;background:var(--red);color:#fff;font-weight:700;font-size:16px;padding:15px 28px;box-shadow:0 6px 20px rgba(214,50,47,.45);cursor:pointer;display:flex;gap:8px;align-items:center}
+#fab:active{transform:translateX(-50%) scale(.97)}
+</style>
+📷 バーコードで登録</button>
+
+<div id="back" hidden>
+<style>
+#back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+#back[hidden]{display:none}
+#sheet{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
+#sheet h2{margin:0 0 12px;font-size:17px}
+.row{margin-bottom:12px}
+.row label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
+.row input,.row select,.row textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;min-width:70px;padding:9px 6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer;font-size:13px}
+.seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn{width:100%;border:0;border-radius:12px;padding:13px;font-weight:700;cursor:pointer;background:var(--accent);color:#fff;margin-top:6px}
+.btn.sub{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:var(--red)}
+.note{font-size:12px;color:var(--sub);margin:6px 0 10px}
+.res{border-radius:14px;padding:14px;margin-bottom:12px;background:var(--bg)}
+.res.own{border:2px solid var(--ok)}.res.no{border:2px solid var(--red)}
+.res b{font-size:17px}
+.qty{display:flex;align-items:center;gap:12px}
+.qty button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:20px;cursor:pointer}
+a.lk{color:var(--accent)}
+textarea.big{min-height:120px;font-size:12px;font-family:ui-monospace,monospace}
+.vw{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:4/3;margin-bottom:10px}
+.vw video{width:100%;height:100%;object-fit:cover;display:block}
+.gd{position:absolute;left:5%;right:5%;top:25%;bottom:25%;border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.cand{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.cand button{text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer;font-size:13px}
+</style>
+<div id="sheet" role="dialog" aria-modal="true"></div>
+</div>
+
+<div id="toast" hidden>
+<style>
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));background:var(--ink);color:var(--card);padding:10px 16px;border-radius:12px;z-index:20;font-size:14px;max-width:90vw;text-align:center}
+#toast[hidden]{display:none}
+</style>
+</div>
+
+<input type="file" id="f-cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="f-gal" accept="image/*" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js" defer></script>
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const GRADES=['HG','RG','MG','PG','SD','EG','FM','RE/100','その他'];
+const STATUS={box:'積みプラ',wip:'製作中',done:'完成',wish:'欲しい'};
+const LS='gunpla.v1';
+const BANDAI=['4573102','4549660','4543112'];
+
+/* ---------- JAN utils ---------- */
+function normJAN(c){c=String(c||'').replace(/\D/g,'');return c.length===12?'0'+c:c}
+function validEAN(c){
+  if(!/^(\d{8}|\d{13})$/.test(c))return false;
+  const d=[...c].map(Number),chk=d.pop();
+  const sum=d.reverse().reduce((a,n,i)=>a+n*(i%2?1:3),0);
+  return (10-sum%10)%10===chk;
+}
+function guessGrade(name){
+  const t=String(name).toUpperCase();
+  if(/\bPG\b|パーフェクト/.test(t))return'PG';
+  if(/\bMG\b|マスターグレード/.test(t))return'MG';
+  if(/\bRG\b|リアルグレード/.test(t))return'RG';
+  if(/\bHG|ハイグレード/.test(t))return'HG';
+  if(/\bSD\b|SDガンダム|BB戦士/.test(t))return'SD';
+  if(/\bEG\b|エントリーグレード/.test(t))return'EG';
+  if(/\bFM\b|フルメカ/.test(t))return'FM';
+  if(/RE\/100|\b1\/100/.test(t))return'RE/100';
+  return null;
+}
+
+/* ---------- store (この端末のブラウザに保存) ---------- */
+const items=new Map();
+function loadLocal(){try{const a=JSON.parse(localStorage.getItem(LS)||'[]');a.forEach(x=>x&&x.id&&items.set(x.id,x))}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify([...items.values()]))}catch(e){toast('保存できませんでした（容量/設定を確認）')}}
+function put(it){items.set(it.id,it);saveLocal();render()}
+function del(id){items.delete(id);saveLocal();render()}
+const CFG=()=>{try{return JSON.parse(localStorage.getItem('gunpla.cfg')||'{}')}catch(e){return{}}};
+const setCFG=o=>{try{localStorage.setItem('gunpla.cfg',JSON.stringify(o))}catch(e){}};
+
+/* ---------- 商品名の自動取得 (Yahoo!ショッピング 商品検索API v3 / JANコード) ---------- */
+function cleanName(n){
+  return String(n||'').replace(/【[^】]*】|［[^］]*］|\[[^\]]*\]|★[^★]*★|☆[^☆]*☆/g,' ')
+    .replace(/(送料無料|あす楽|即納|新品|ポイント\d*倍?)/g,' ').replace(/\s+/g,' ').trim();
+}
+function tidyPasted(t){
+  return cleanName(String(t||'').split(/\r?\n/)[0]).replace(/(バンダイスピリッツ|BANDAI SPIRITS|バンダイ|色分け済みプラモデル|プラモデル)/gi,' ').replace(/\s+/g,' ').trim().slice(0,120);
+}
+async function lookupJAN(jan){
+  const c=CFG();let url;
+  if(c.proxy)url=c.proxy.replace(/\/$/,'')+'/?jan='+jan;
+  else if(c.appid)url='https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?appid='+encodeURIComponent(c.appid)+'&jan_code='+jan+'&results=10';
+  else return{err:'noconfig'};
+  try{
+    const r=await fetch(url);
+    if(!r.ok)return{err:'http'+r.status};
+    const j=await r.json();
+    const cnt=new Map();
+    (j.hits||[]).forEach(h=>{const n=cleanName(h.name);if(n){const k=n.slice(0,40);const o=cnt.get(k)||{n,c:0};o.c++;cnt.set(k,o)}});
+    const names=[...cnt.values()].sort((a,b)=>b.c-a.c).slice(0,4).map(o=>o.n);
+    const price=(j.hits&&j.hits[0]&&j.hits[0].price)||null;
+    return{names,price};
+  }catch(e){return{err:'net'}}
+}
+function lookupMsg(r){
+  if(!r)return'';
+  if(r.err==='noconfig')return'';
+  if(r.err==='net')return'商品名を取得できませんでした（通信エラー、またはブラウザからの直接取得が拒否されています。設定で中継URLを入れると直ることがあります）。';
+  if(r.err)return'商品名を取得できませんでした（'+r.err+'）。Client IDを確認してください。';
+  if(!r.names.length)return'この商品はYahoo!ショッピングで見つかりませんでした。手入力してください。';
+  return'';
+}
+
+/* ---------- rendering ---------- */
+let fG='all',fS='all',query='';
+function render(){
+  const all=[...items.values()];
+  const sum=s=>all.filter(x=>x.status===s).reduce((a,x)=>a+(x.qty||1),0);
+  const own=all.filter(x=>x.status!=='wish').reduce((a,x)=>a+(x.qty||1),0);
+  $('#s-own').textContent=own;$('#s-box').textContent=sum('box');$('#s-done').textContent=sum('done');$('#s-wish').textContent=sum('wish');
+  const val=all.filter(x=>x.status!=='wish').reduce((a,x)=>a+(x.price||0)*(x.qty||1),0);
+  $('#s-val').textContent=val?'所持品の購入額合計 ¥'+val.toLocaleString():'';
+  const gs=['all',...GRADES.filter(g=>all.some(x=>x.grade===g))];
+  $('#gchips').innerHTML=gs.map(g=>`<button class="chip ${fG===g?'on':''}" data-g="${esc(g)}">${g==='all'?'全グレード':esc(g)}</button>`).join('');
+  $('#schips').innerHTML=['all',...Object.keys(STATUS),...(all.some(x=>!x.name)?['none']:[])].map(s=>`<button class="chip ${fS===s?'on':''}" data-s="${s}">${s==='all'?'すべて':s==='none'?'名前未入力':STATUS[s]}</button>`).join('');
+  const q=query.trim().toLowerCase();
+  const rows=all.filter(x=>(fG==='all'||x.grade===fG)&&(fS==='all'||(fS==='none'?!x.name:x.status===fS))&&(!q||(x.name||'').toLowerCase().includes(q)||(x.jan||'').includes(q)||(x.memo||'').toLowerCase().includes(q)))
+    .sort((a,b)=>(b.added||0)-(a.added||0));
+  const list=$('#list');
+  const style=list.querySelector('style');
+  list.innerHTML='';list.appendChild(style);
+  if(!rows.length){
+    list.insertAdjacentHTML('beforeend',all.length?`<div class="empty">条件に合うキットがありません</div>`:`<div class="empty"><div class="big">📦</div><p>まだ登録がありません。<br>下のボタンからバーコードを撮影して<br>1つ目のキットを登録しましょう。</p></div>`);
+    return;
+  }
+  list.insertAdjacentHTML('beforeend',rows.map(x=>`<div class="it" data-id="${esc(x.id)}">
+    <div class="gb g-${esc(x.grade||'')}">${esc(x.grade||'?')}</div>
+    <div class="im"><div class="n">${esc(x.name||'（名前未入力）')}</div>
+    <div class="m"><span class="tag t-${esc(x.status)}">${esc(STATUS[x.status]||'')}</span>${(x.qty||1)>1?`<span>×${x.qty}</span>`:''}${x.price?`<span>¥${(+x.price).toLocaleString()}</span>`:''}<span>${esc(x.jan||'')}</span></div></div></div>`).join(''));
+}
+
+/* ---------- sheet / toast ---------- */
+function openSheet(html){stopLive();$('#sheet').innerHTML=html;$('#back').hidden=false;$('#sheet').scrollTop=0}
+function closeSheet(){stopLive();$('#back').hidden=true;$('#sheet').innerHTML=''}
+let tt;function toast(m){const t=$('#toast');[...t.childNodes].forEach(x=>{if(x.nodeType===3)x.remove()});t.append(document.createTextNode(m));t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600)}
+
+/* ---------- scan flow ---------- */
+let scanMode='add';
+function scanSheet(msg){
+  openSheet(`<h2>バーコードを読み取る</h2>
+  <div class="seg row"><button data-mode="add" class="${scanMode==='add'?'on':''}">登録</button><button data-mode="quick" class="${scanMode==='quick'?'on':''}">連続登録</button><button data-mode="check" class="${scanMode==='check'?'on':''}">持ってるか確認</button></div>
+  <div class="note">${scanMode==='quick'?'連続登録: 読み取るたびに名前なしで即登録し、カメラを開いたまま次を読みます。名前はあとで一覧から入力できます。':scanMode==='check'?'確認だけ: 登録せず、持っているかだけ表示します。':'登録: 読み取るたびに登録画面を開き、名前などを入力します。'}</div>
+  ${msg?`<div class="res no">${esc(msg)}</div>`:''}
+  <button class="btn" data-act="live">🎥 カメラで読み取り開始</button>
+  <button class="btn sub" data-act="cam">📷 写真を撮って読み取る</button>
+  <button class="btn sub" data-act="gal">🖼 写真ライブラリから選ぶ</button>
+  <div class="note">箱の裏の13桁のバーコードを枠に合わせると、自動で読み取ります。</div>
+  <div class="row" style="margin-top:14px"><label>数字を直接入力（バーコード下の13桁）</label>
+  <div class="two" style="grid-template-columns:1fr auto"><input id="jan-in" inputmode="numeric" placeholder="4573102……" maxlength="13"><button class="btn" style="margin:0;width:auto;padding:0 18px" data-act="jan-go">決定</button></div></div>
+  <button class="btn sub" data-act="close">閉じる</button>`);
+}
+let _det,_rd;
+async function detectCanvas(cv){
+  if(_det===undefined){try{_det='BarcodeDetector' in window?new BarcodeDetector({formats:['ean_13','ean_8','upc_a']}):null}catch(e){_det=null}}
+  if(_det){try{const r=await _det.detect(cv);for(const b of r){const c=normJAN(b.rawValue);if(validEAN(c))return c}}catch(e){}}
+  if(window.ZXing){
+    try{
+      const Z=ZXing;
+      if(!_rd){const h=new Map();h.set(Z.DecodeHintType.TRY_HARDER,true);h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A]);_rd=new Z.MultiFormatReader();_rd.setHints(h)}
+      const bit=new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)));
+      const c=normJAN(_rd.decode(bit).getText());
+      if(validEAN(c))return c;
+    }catch(e){}
+  }
+  return null;
+}
+async function decodeFile(file){
+  let bmp;
+  try{bmp=await createImageBitmap(file)}catch(e){
+    bmp=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=URL.createObjectURL(file)});
+  }
+  const W=bmp.width||bmp.naturalWidth,H=bmp.height||bmp.naturalHeight;
+  for(const maxW of [1600,1000,2400,700]){
+    const sc=Math.min(1,maxW/Math.max(W,H));
+    const cv=document.createElement('canvas');cv.width=Math.round(W*sc);cv.height=Math.round(H*sc);
+    cv.getContext('2d',{willReadFrequently:true}).drawImage(bmp,0,0,cv.width,cv.height);
+    const c=await detectCanvas(cv);if(c)return c;
+    await new Promise(r=>setTimeout(r));
+  }
+  return null;
+}
+
+/* ---------- ライブカメラ読み取り ---------- */
+let stream=null,liveTimer=null,lastQ='',lastQt=0,qCount=0;
+function stopLive(){
+  clearInterval(liveTimer);liveTimer=null;
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+}
+async function startLive(){
+  qCount=0;
+  openSheet(`<h2>${scanMode==='quick'?'連続登録中':'バーコードを読み取り中'}</h2><div class="vw"><video id="vid" playsinline muted></video><div class="gd"></div></div>
+  <div class="note" id="qmsg">バーコードを白い枠に合わせ、少し離してピントを合わせてください。</div>
+  <button class="btn sub" data-act="stoplive">${scanMode==='quick'?'終了する':'やめる'}</button>`);
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  }catch(e){scanSheet('カメラを使えませんでした。ブラウザのカメラ許可を確認するか、下の写真読み取りを使ってください。');return}
+  const v=$('#vid');if(!v){stopLive();return}
+  v.srcObject=stream;try{await v.play()}catch(e){}
+  const cv=document.createElement('canvas'),ctx=cv.getContext('2d',{willReadFrequently:true});
+  let busy=false;
+  liveTimer=setInterval(async()=>{
+    if(busy||!v.videoWidth)return;busy=true;
+    try{
+      const w=v.videoWidth,h=v.videoHeight,cw=Math.round(w*.9),ch=Math.round(h*.5);
+      cv.width=cw;cv.height=ch;ctx.drawImage(v,Math.round((w-cw)/2),Math.round((h-ch)/2),cw,ch,0,0,cw,ch);
+      const code=await detectCanvas(cv);
+      if(code&&liveTimer){
+        if(scanMode==='quick'){
+          if(code!==lastQ||Date.now()-lastQt>4000){lastQ=code;lastQt=Date.now();quickAdd(code)}
+        }else{stopLive();try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}handleJAN(code)}
+      }
+    }catch(e){}
+    busy=false;
+  },200);
+}
+async function onFile(file){
+  if(!file)return;
+  openSheet(`<h2>読み取り中…</h2><div class="note">バーコードを探しています。</div>`);
+  let code=null;
+  try{code=await decodeFile(file)}catch(e){}
+  if(!code){scanSheet('読み取れませんでした。バーコードを画面いっぱいに、ピントを合わせてもう一度撮るか、下に数字を入力してください。');return}
+  handleJAN(code);
+}
+function quickAdd(code){
+  code=normJAN(code);
+  try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+  const ex=items.get('j'+code);
+  let msg;
+  if(ex){msg='すでに登録済み: '+(ex.name||code)+'（×'+(ex.qty||1)+'）。数量は一覧から変更できます。'}
+  else{
+    put({id:'j'+code,jan:code,name:'',grade:'',status:'box',qty:1,price:'',memo:'',added:Date.now()});
+    qCount++;msg='✅ '+qCount+'件登録しました（最新 '+code+'）。次のバーコードをどうぞ。';
+  }
+  const m=$('#qmsg');if(m)m.textContent=msg;
+  return msg;
+}
+async function handleJAN(code){
+  if(scanMode==='quick'){const m=quickAdd(code);scanSheet();toast(m);return}
+  code=normJAN(code);
+  if(!validEAN(code)){scanSheet('バーコードの数字が正しくありません（桁数かチェックの数字が違います）。');return}
+  const ex=items.get('j'+code);
+  if(scanMode==='check'){
+    if(ex&&ex.status!=='wish'){
+      openSheet(`<h2>確認結果</h2><div class="res own"><b>✅ 持っています</b><div>${esc(ex.name||'（名前未入力）')}</div><div class="note">${esc(STATUS[ex.status])} ／ ×${ex.qty||1}</div></div>
+      <button class="btn" data-act="edit" data-id="${esc(ex.id)}">詳細を見る</button><button class="btn sub" data-act="scan">続けて確認</button>`);
+    }else if(ex){
+      openSheet(`<h2>確認結果</h2><div class="res no"><b>🛒 「欲しい」に入っています</b><div>${esc(ex.name||'（名前未入力）')}</div></div>
+      <button class="btn" data-act="edit" data-id="${esc(ex.id)}">詳細を見る</button><button class="btn sub" data-act="scan">続けて確認</button>`);
+    }else{
+      openSheet(`<h2>確認結果</h2><div class="res no"><b>🆕 まだ持っていません</b><div class="note">JAN ${esc(code)}</div><div id="lk" class="note"></div></div>
+      <button class="btn" data-act="new" data-jan="${esc(code)}">このまま登録する</button><button class="btn sub" data-act="wishnew" data-jan="${esc(code)}">「欲しい」に追加</button><button class="btn sub" data-act="scan">続けて確認</button>`);
+      lookupJAN(code).then(r=>{const e=$('#lk');if(e&&r&&r.names&&r.names[0])e.textContent=r.names[0]});
+    }
+    return;
+  }
+  if(ex){
+    openSheet(`<h2>すでに登録されています</h2><div class="res own"><b>${esc(ex.name||'（名前未入力）')}</b><div class="note">${esc(STATUS[ex.status])} ／ 現在 ×${ex.qty||1}</div></div>
+    <button class="btn" data-act="plus" data-id="${esc(ex.id)}">もう1個買った（数量 +1）</button>
+    <button class="btn sub" data-act="edit" data-id="${esc(ex.id)}">詳細を開く</button><button class="btn sub" data-act="scan">続けてスキャン</button>`);
+    return;
+  }
+  const base={id:'j'+code,jan:code,name:'',grade:'',status:'box',qty:1,price:'',memo:'',added:Date.now()};
+  const c=CFG();
+  if(c.auto!==false&&(c.appid||c.proxy)){
+    openSheet(`<h2>商品を検索中…</h2><div class="note">JAN ${esc(code)}</div>`);
+    const r=await lookupJAN(code);
+    if(r.names&&r.names.length){
+      const it={...base,name:r.names[0],grade:guessGrade(r.names[0])||''};
+      put(it);
+      openSheet(`<h2>登録しました ✅</h2><div class="res own"><b>${esc(it.name)}</b><div class="note">${esc(it.grade||'グレード未判定')} ／ 積みプラ ×1 ／ JAN ${esc(code)}</div></div>
+      <button class="btn" data-act="live">続けてスキャン</button>
+      <button class="btn sub" data-act="edit" data-id="${esc(it.id)}">名前・価格などを編集</button>
+      <button class="btn sub" data-act="close">閉じる</button>`);
+      return;
+    }
+    editSheet({...base,isNew:true},{pre:r});
+    return;
+  }
+  editSheet({...base,isNew:true},{lookup:true});
+}
+
+/* ---------- edit sheet ---------- */
+let cur=null,gradeTouched=false;
+function editSheet(it,opts={}){
+  cur={...it};gradeTouched=!!it.grade&&!it.isNew;
+  const bandai=cur.jan&&BANDAI.some(p=>cur.jan.startsWith(p));
+  openSheet(`<h2>${cur.isNew?'キットを登録':'キットを編集'}</h2>
+  ${cur.jan?`<div class="note">JAN ${esc(cur.jan)} ${cur.isNew?(bandai?'／ バンダイ系のコードです':'／ バンダイ系以外のコードかもしれません（登録はできます）'):''}</div>`:''}
+  ${cur.jan?`<div class="note" id="lkmsg">${esc(opts.pre?lookupMsg(opts.pre):'')}</div><div class="cand" id="cand"></div>`:''}
+  ${cur.jan&&!cur.name?`<div class="row"><label>商品名を調べる（名前をコピーして、下の「貼り付け」を押す）</label>
+    <div class="two"><a class="btn sub" style="text-align:center;text-decoration:none;margin:0" target="_blank" rel="noopener" href="https://www.amazon.co.jp/s?k=${encodeURIComponent(cur.jan)}">Amazonで検索 ↗</a>
+    <a class="btn sub" style="text-align:center;text-decoration:none;margin:0" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(cur.jan)}">Googleで検索 ↗</a></div>
+    <button class="btn sub" type="button" data-act="paste" style="margin-top:8px">📋 コピーした名前を貼り付け</button></div>`:''}
+  <div class="row"><label>商品名</label><input id="e-name" value="${esc(cur.name)}" placeholder="例: HG 1/144 ガンダム" autocomplete="off"></div>
+  <div class="two"><div class="row"><label>グレード</label><select id="e-grade"><option value="">未選択</option>${GRADES.map(g=>`<option ${cur.grade===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+  <div class="row"><label>購入価格（円）</label><input id="e-price" type="number" inputmode="numeric" value="${esc(cur.price)}" placeholder="2200"></div></div>
+  <div class="row"><label>状態</label><div class="seg" id="e-status">${Object.keys(STATUS).map(s=>`<button data-st="${s}" class="${cur.status===s?'on':''}">${STATUS[s]}</button>`).join('')}</div></div>
+  <div class="row"><label>数量</label><div class="qty"><button data-act="q-" type="button">−</button><b id="e-qty">${cur.qty||1}</b><button data-act="q+" type="button">＋</button></div></div>
+  <div class="row"><label>メモ</label><textarea id="e-memo" rows="2" placeholder="購入店・塗装予定など">${esc(cur.memo)}</textarea></div>
+  <button class="btn" data-act="save">保存</button>
+  ${cur.isNew?'':`<button class="btn danger" data-act="del" id="b-del">削除</button>`}
+  <button class="btn sub" data-act="close">キャンセル</button>`);
+  if(cur.isNew){
+    setTimeout(()=>{const n=$('#e-name');n&&n.focus()},50);
+    if(opts.lookup&&cur.jan){
+      const jan=cur.jan;
+      lookupJAN(jan).then(r=>{
+        if(!cur||cur.jan!==jan||!$('#lkmsg'))return;
+        $('#lkmsg').textContent=lookupMsg(r);
+        if(r.names&&r.names.length){
+          const box=$('#cand');box.innerHTML=r.names.map((n,i)=>`<button type="button" data-act="pick" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+          if(!$('#e-name').value){applyName(r.names[0])}
+        }
+      });
+    }
+  }
+}
+function applyName(n){
+  $('#e-name').value=n;
+  if(!gradeTouched){const g=guessGrade(n);if(g)$('#e-grade').value=g}
+}
+function readForm(){
+  cur.name=$('#e-name').value.trim();cur.grade=$('#e-grade').value;
+  cur.price=$('#e-price').value?Math.max(0,parseInt($('#e-price').value,10)||0):'';
+  cur.memo=$('#e-memo').value.trim();
+}
+
+/* ---------- settings ---------- */
+function cfgSheet(){
+  const c=CFG();
+  openSheet(`<h2>商品名の自動取得</h2>
+  <div class="note">Yahoo!ショッピングの商品検索API（JANコード検索）を使います。Yahoo!デベロッパーネットワークで取得したClient IDを入力してください。入力した内容はこの端末の中だけに保存されます。</div>
+  <div class="row"><label>Client ID（アプリケーションID）</label><input id="c-id" value="${esc(c.appid||'')}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div class="row"><label>中継URL（任意・直接取得できないときだけ）</label><input id="c-px" value="${esc(c.proxy||'')}" placeholder="https://xxxx.workers.dev" autocomplete="off" autocapitalize="off"></div>
+  <label style="display:flex;gap:8px;align-items:center;margin:8px 0 12px"><input type="checkbox" id="c-auto" ${c.auto!==false?'checked':''}> 商品名が見つかったら確認なしで自動登録する</label>
+  <button class="btn" data-act="cfg-save">保存</button><button class="btn sub" data-act="close">キャンセル</button>`);
+}
+
+/* ---------- backup ---------- */
+function menuSheet(){
+  openSheet(`<h2>バックアップ</h2>
+  <div class="note">データはこの端末のブラウザ内に保存されます。端末の変更や、ブラウザのデータ削除に備えて、ときどきコピーを取っておくと安心です。</div>
+  <button class="btn sub" data-act="cfg">⚙ 商品名の自動取得の設定</button>
+  <button class="btn" data-act="exp">データをコピー（JSON）</button>
+  <div class="row" style="margin-top:14px"><label>取り込み（コピーしたJSONを貼り付け）</label><textarea id="imp" class="big"></textarea></div>
+  <button class="btn sub" data-act="imp">取り込む（同じ品は上書き）</button>
+  <button class="btn sub" data-act="close">閉じる</button>`);
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{
+  const g=e.target.closest('[data-g]');if(g){fG=g.dataset.g;render();return}
+  const s=e.target.closest('[data-s]');if(s){fS=s.dataset.s;render();return}
+  const it=e.target.closest('.it');if(it){const x=items.get(it.dataset.id);if(x)editSheet(x);return}
+  if(e.target.id==='back'){closeSheet();return}
+  const m=e.target.closest('[data-mode]');if(m){scanMode=m.dataset.mode;scanSheet();return}
+  const st=e.target.closest('[data-st]');if(st&&cur){cur.status=st.dataset.st;document.querySelectorAll('#e-status button').forEach(b=>b.classList.toggle('on',b===st));return}
+  const a=e.target.closest('[data-act]');if(!a)return;
+  const act=a.dataset.act;
+  if(act==='scan')scanSheet();
+  else if(act==='close')closeSheet();
+  else if(act==='live')startLive();
+  else if(act==='stoplive')scanSheet();
+  else if(act==='pick')applyName(a.dataset.n);
+  else if(act==='paste'){
+    try{const t=tidyPasted(await navigator.clipboard.readText());if(t){applyName(t);toast('貼り付けました。違う部分は直してください')}else toast('コピーされた文字がありません')}
+    catch(err){toast('貼り付けできませんでした。商品名の欄に直接貼り付けてください')}
+  }
+  else if(act==='cam')$('#f-cam').click();
+  else if(act==='gal')$('#f-gal').click();
+  else if(act==='jan-go')handleJAN($('#jan-in').value);
+  else if(act==='menu')menuSheet();
+  else if(act==='cfg')cfgSheet();
+  else if(act==='cfg-save'){const o={appid:$('#c-id').value.trim(),proxy:$('#c-px').value.trim(),auto:$('#c-auto').checked};setCFG(o);closeSheet();toast('設定を保存しました')}
+  else if(act==='edit'){const x=items.get(a.dataset.id);if(x)editSheet(x)}
+  else if(act==='plus'){const x=items.get(a.dataset.id);if(x){put({...x,qty:(x.qty||1)+1});closeSheet();toast('数量を'+((x.qty||1)+1)+'個にしました')}}
+  else if(act==='new'||act==='wishnew'){const j=a.dataset.jan;editSheet({id:'j'+j,jan:j,name:'',grade:'',status:act==='wishnew'?'wish':'box',qty:1,price:'',memo:'',added:Date.now(),isNew:true})}
+  else if(act==='q+'){cur.qty=Math.min(99,(cur.qty||1)+1);$('#e-qty').textContent=cur.qty}
+  else if(act==='q-'){cur.qty=Math.max(1,(cur.qty||1)-1);$('#e-qty').textContent=cur.qty}
+  else if(act==='save'){readForm();const o={...cur};delete o.isNew;put(o);closeSheet();toast('保存しました')}
+  else if(act==='del'){
+    if(a.dataset.sure){del(cur.id);closeSheet();toast('削除しました')}
+    else{a.dataset.sure='1';a.textContent='もう一度押すと削除します'}
+  }
+  else if(act==='exp'){
+    const txt=JSON.stringify([...items.values()]);
+    try{await navigator.clipboard.writeText(txt);toast('コピーしました')}catch(err){
+      $('#imp').value=txt;$('#imp').select();toast('下の欄の内容を全選択してコピーしてください');
+    }
+  }
+  else if(act==='imp'){
+    try{
+      const arr=JSON.parse($('#imp').value);let n=0;
+      arr.forEach(x=>{if(x&&x.id){items.set(x.id,x);n++}});
+      saveLocal();render();closeSheet();toast(n+'件を取り込みました');
+    }catch(err){toast('JSONを読み取れませんでした')}
+  }
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='q'){query=e.target.value;render();}
+  if(e.target.id==='e-name'&&cur&&!gradeTouched){const g=guessGrade(e.target.value);if(g){$('#e-grade').value=g}}
+});
+document.addEventListener('change',e=>{
+  if(e.target.id==='e-grade')gradeTouched=true;
+  if(e.target.id==='f-cam'||e.target.id==='f-gal'){const f=e.target.files[0];e.target.value='';onFile(f)}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='jan-in')handleJAN(e.target.value)});
+
+loadLocal();render();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
